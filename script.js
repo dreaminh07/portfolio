@@ -9,6 +9,7 @@ let config = {
     hidden: [],
     names: {},
     order: [],
+    descriptions: {},
     previews: {}
 };
 
@@ -18,6 +19,12 @@ function keyOf(r) {
 
 function displayName(r) {
     return config.names[keyOf(r)] || r.name;
+}
+
+function displayDescription(r) {
+    return config.descriptions[keyOf(r)] ||
+        r.description ||
+        '프로젝트 상세 설명 보기';
 }
 
 function element(tag, text, cls) {
@@ -77,7 +84,7 @@ function render() {
     const filtered = repos.filter(r =>
         !config.hidden.includes(keyOf(r)) &&
         (!lang || r.language === lang) &&
-        `${displayName(r)} ${r.name} ${r.description || ''} ${r.owner}`
+        `${displayName(r)} ${r.name} ${displayDescription(r)} ${r.description || ''} ${r.owner}`
             .toLowerCase()
             .includes(q)
     ).sort(sortProjects);
@@ -102,7 +109,7 @@ function render() {
 
         const description = element(
             'p',
-            r.description || '프로젝트 상세 설명 보기'
+            displayDescription(r)
         );
 
         const language = r.language || '언어 미지정';
@@ -225,7 +232,9 @@ async function route() {
         ? displayName(r)
         : '프로젝트를 찾을 수 없습니다.';
 
-    $('description').textContent = r?.description || '';
+    $('description').textContent = r
+        ? displayDescription(r)
+        : '';
 
     $('meta').textContent = r
         ? `${type(r)} · ${r.language || '언어 미지정'}`
@@ -388,6 +397,8 @@ async function loadConfig() {
 
         order: Array.isArray(data.order)
             ? data.order : [],
+
+        descriptions: data.descriptions || {},
 
         previews: data.previews || {}
     };
