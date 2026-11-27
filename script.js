@@ -1,39 +1,47 @@
 
 const USERNAME = 'dreaminh07';
-const API = 'https://api.github.com';
 
 const $ = id => document.getElementById(id);
 
 let repos = [];
-let routeVersion = 0;
+let version = 0;
 
-async function get(url) {
-    const response = await fetch(url, {
-        headers: {
-            Accept: 'application/vnd.github+json'
-        }
-    });
+function element(tag, text, cls) {
+    const e = document.createElement(tag);
 
-    if (!response.ok) {
-        if (response.status === 403 || response.status === 429) {
-            throw new Error('GitHub API 호출 제한에 도달했습니다.');
-        }
+    if (text) e.textContent = text;
+    if (cls) e.className = cls;
 
-        throw new Error(`GitHub 요청 실패 (${response.status})`);
-    }
-
-    return response.json();
+    return e;
 }
 
-function link(label, url) {
-    const a = document.createElement('a');
+function safeURL(value, base) {
+    try {
+        const url = new URL(value, base);
 
-    a.textContent = label;
+        return ['https:', 'http:'].includes(url.protocol)
+            ? url.href
+            : null;
+
+    } catch {
+        return null;
+    }
+}
+
+function link(text, url) {
+    const a = element('a', text, 'button');
+
     a.href = url;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
 
     return a;
+}
+
+function type(r) {
+    return r.owner.toLowerCase() === USERNAME.toLowerCase()
+        ? 'PERSONAL REPOSITORY'
+        : 'TEAM / EXTERNAL PROJECT';
 }
 
 function render() {
@@ -56,110 +64,244 @@ function render() {
         : '표시할 프로젝트가 없습니다.';
 
     for (const r of filtered) {
-        const a = document.createElement('a');
-
-        a.className = 'project';
+        const a = element('a', null, 'project');
 
         a.href = '#project/' +
             encodeURIComponent(`${r.owner}/${r.name}`);
 
-        const h = document.createElement('h3');
-        h.textContent = r.name;
+        const tag = element('span', type(r), 'tag');
 
-        const p = document.createElement('p');
-        p.textContent =
-            r.description || '프로젝트 상세 설명 보기';
+        const title = element('h3', r.name);
 
-        const m = document.createElement('span');
-        m.className = 'meta';
-
-        const type = r.owner.toLowerCase() === USERNAME.toLowerCase()
-            ? '개인 저장소'
-            : '팀·외부 프로젝트';
+        const description = element(
+            'p',
+            r.description || '프로젝트 상세 설명 보기'
+        );
 
         const language = r.language || '언어 미지정';
 
-        const date = r.updated_at
-            ? r.updated_at.slice(0, 10)
-            : '';
+        const date = (r.updated_at || '').slice(0, 10);
 
-        m.textContent =
-            `${type} · ${language} · ${date} · 상세 보기 →`;
+        const meta = element(
+            'span',
+            `${language} · ${date} · View Project →`,
+            'meta'
+        );
 
-        a.append(h, p, m);
+        a.append(tag, title, description, meta);
 
         $('projects').append(a);
     }
 }
 
+function card(title) {
+    const c = element('section', null, 'card');
+
+    if (title) {
+        c.append(element('h2', title));
+    }
+
+    return c;
+}
+
+function markdown(md, base) {
+    const out = document.createDocumentFragment();
+
+    if (!window.marked || !window.DOMPurify) {
+        const c = card();
+
+        c.append(element('p', md));
+        out.append(c);
+
+        return out;
+    }
+
+    const fragment = DOMPurify.sanitize(
+        marked.parse(md),
+        {
+            RETURN_DOM_FRAGMENT: true
+        }
+    );
+
+    for (const e of fragment.querySelectorAll('a[href], img[src]')) {
+        const attr = e.tagName === 'A' ? 'href' : 'src';
+
+        const url = safeURL(
+            e.getAttribute(attr),
+            base
+        );
+
+        if (url) {
+            e.setAttribute(attr, url);
+        } else {
+            e.removeAttribute(attr);
+        }
+
+        if (attr === 'href') {
+            e.target = '_blank';
+            e.rel = 'noopener noreferrer';
+        }
+    }
+
+    let c = card();
+
+    for (const node of [...fragment.childNodes]) {
+        if (
+            node.nodeType === 1 &&
+            /^H[12]$/.test(node.tagName)
+        ) {
+            if (c.textContent.trim() || c.children.length) {
+                out.append(c);
+            }
+
+            c = card(node.textContent);
+
+        } else {
+            c.append(node);
+        }
+    }
+
+    if (c.textContent.trim() || c.children.length) {
+        out.append(c);
+    }
+
+    return out;
+}
+
 async function route() {
-    const version = ++routeVersion;
-    const hash = location.hash;
+    const v = ++version;
 
-    const isDetail = hash.startsWith('#project/');
+    const detail = location.hash.startsWith('#project/');
 
-    $('listing').hidden = isDetail;
-    $('detail').hidden = !isDetail;
+    $('listing').hidden = detail;
+    $('detail').hidden = !detail;
 
-    if (!isDetail) {
+    if (!detail) {
         return;
     }
 
-    let name;
+    let key;
 
     try {
-        name = decodeURIComponent(hash.slice(9));
+        key = decodeURIComponent(location.hash.slice(9));
     } catch {
-        name = '';
+        key = '';
     }
 
     const r = repos.find(
-        x => `${x.owner}/${x.name}` === name
+        x => `${x.owner}/${x.name}` === key
     );
-
-    $('projectTitle').textContent = r ? r.name : name;
 
     $('links').replaceChildren();
+    $('preview').replaceChildren();
+    $('readme').replaceChildren();
 
-    $('readme').textContent = 'README 불러오는 중…';
+    $('projectTitle').textContent =
+        r?.name || '프로젝트를 찾을 수 없습니다.';
 
-    if (!r) {
-        $('readme').textContent =
-            '프로젝트를 찾을 수 없습니다.';
-        return;
-    }
+    $('description').textContent =
+        r?.description || '';
+
+    $('meta').textContent = r
+        ? `${type(r)} · ${r.language || '언어 미지정'}`
+        : '';
+
+    if (!r) return;
+
+    window.scrollTo(0, 0);
+
+    const owner = encodeURIComponent(r.owner);
+    const name = encodeURIComponent(r.name);
+
+    const github =
+        `https://github.com/${owner}/${name}`;
 
     $('links').append(
-        link('GitHub 소스 코드 ↗', r.html_url)
+        link('GitHub ↗', github)
     );
 
-    if (r.homepage) {
-        try {
-            const url = new URL(r.homepage);
+    const home = r.homepage
+        ? safeURL(r.homepage)
+        : null;
 
-            if (['https:', 'http:'].includes(url.protocol)) {
-                $('links').append(
-                    link('실행 사이트 ↗', url.href)
-                );
-            }
-        } catch {}
-    }
-
-    try {
-        const owner = encodeURIComponent(r.owner);
-        const repo = encodeURIComponent(r.name);
-
-        const data = await get(
-            `${API}/repos/${owner}/${repo}/readme`
+    if (home) {
+        $('links').append(
+            link('실제 서비스 ↗', home)
         );
 
-        if (version !== routeVersion) {
+        const frame = element('iframe');
+
+        frame.title = '실제 서비스 미리보기';
+        frame.src = home;
+        frame.loading = 'lazy';
+        frame.referrerPolicy = 'no-referrer';
+
+        frame.setAttribute(
+            'sandbox',
+            'allow-scripts allow-forms'
+        );
+
+        $('preview').append(
+            frame,
+            element(
+                'p',
+                '화면이 표시되지 않으면 실제 서비스 링크를 이용하세요.'
+            )
+        );
+
+    } else {
+        $('preview').append(
+            element(
+                'p',
+                '등록된 실행 사이트가 없습니다.'
+            ),
+            link('GitHub에서 확인 ↗', github)
+        );
+    }
+
+    const loading = card();
+
+    loading.textContent =
+        '프로젝트 설명 불러오는 중…';
+
+    $('readme').append(loading);
+
+    const personal = new URL(
+        `details/${owner}/${name}.md`,
+        location.href
+    );
+
+    try {
+        const response = await fetch(personal, {
+            cache: 'no-store'
+        });
+
+        if (response.ok) {
+            const md = await response.text();
+
+            if (v !== version) return;
+
+            $('readme').replaceChildren(
+                markdown(md, personal.href)
+            );
+
             return;
         }
 
-        if (data.encoding !== 'base64' || !data.content) {
-            throw new Error('README 내용을 불러올 수 없습니다.');
+    } catch {}
+
+    try {
+        const response = await fetch(
+            `https://api.github.com/repos/${owner}/${name}/readme`
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                `README 요청 실패 (${response.status})`
+            );
         }
+
+        const data = await response.json();
 
         const bytes = Uint8Array.from(
             atob(data.content.replace(/\s/g, '')),
@@ -168,71 +310,37 @@ async function route() {
 
         const md = new TextDecoder().decode(bytes);
 
-        if (!window.marked || !window.DOMPurify) {
-            $('readme').textContent = md;
-            return;
-        }
+        if (v !== version) return;
 
-        const fragment = DOMPurify.sanitize(
-            marked.parse(md),
-            {
-                RETURN_DOM_FRAGMENT: true
-            }
+        const note = card('프로젝트 공용 README');
+
+        note.append(
+            element(
+                'p',
+                '개인 기여 기록은 아직 작성되지 않았습니다. 아래는 원본 저장소의 설명입니다.'
+            )
         );
 
-        const base = data.download_url;
-
-        for (const img of fragment.querySelectorAll('img[src]')) {
-            try {
-                const url = new URL(
-                    img.getAttribute('src'),
-                    base
-                );
-
-                if (['https:', 'http:'].includes(url.protocol)) {
-                    img.src = url.href;
-                } else {
-                    img.removeAttribute('src');
-                }
-            } catch {
-                img.removeAttribute('src');
-            }
-        }
-
-        for (const a of fragment.querySelectorAll('a[href]')) {
-            try {
-                const url = new URL(
-                    a.getAttribute('href'),
-                    base || data.html_url
-                );
-
-                if (['https:', 'http:'].includes(url.protocol)) {
-                    a.href = url.href;
-                    a.target = '_blank';
-                    a.rel = 'noopener noreferrer';
-                } else {
-                    a.removeAttribute('href');
-                }
-            } catch {
-                a.removeAttribute('href');
-            }
-        }
-
-        $('readme').replaceChildren(fragment);
+        $('readme').replaceChildren(
+            note,
+            markdown(md, data.download_url)
+        );
 
     } catch (error) {
-        if (version === routeVersion) {
-            $('readme').textContent =
-                error.message +
-                ' — GitHub에서 원본을 확인하세요.';
+        if (v === version) {
+            const c = card('프로젝트 설명');
+
+            c.append(
+                element('p', error.message),
+                link('GitHub에서 확인 ↗', github)
+            );
+
+            $('readme').replaceChildren(c);
         }
     }
 }
 
 async function init() {
-    $('github').href =
-        `https://github.com/${USERNAME}`;
-
     $('status').textContent =
         '프로젝트 불러오는 중…';
 
@@ -243,20 +351,24 @@ async function init() {
 
         if (!response.ok) {
             throw new Error(
-                'projects.json 파일을 불러올 수 없습니다.'
+                `projects.json 요청 실패 (${response.status})`
             );
         }
 
         const data = await response.json();
 
         if (!Array.isArray(data)) {
-            throw new Error('프로젝트 데이터 형식이 올바르지 않습니다.');
+            throw new Error('프로젝트 데이터 형식 오류');
         }
 
-        repos = data;
+        repos = data.filter(r =>
+            typeof r.owner === 'string' &&
+            typeof r.name === 'string'
+        );
 
         repos.sort((a, b) =>
-            (b.updated_at || '').localeCompare(a.updated_at || '')
+            (b.updated_at || '')
+                .localeCompare(a.updated_at || '')
         );
 
         const languages = [...new Set(
@@ -270,11 +382,11 @@ async function init() {
         }
 
         render();
+
         await route();
 
     } catch (error) {
         $('status').textContent = error.message;
-        $('readme').textContent = error.message;
     }
 }
 
