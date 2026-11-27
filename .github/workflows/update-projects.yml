@@ -1,0 +1,151 @@
+
+name: Update Portfolio Projects
+
+
+"on":
+  workflow_dispatch: {}
+  schedule:
+    - cron: '0 0 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  update-projects:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch GitHub projects
+        env:
+          GH_TOKEN: ${{ secrets.PORTFOLIO_TOKEN }}
+        run: |
+          python3 <<'PY'
+          import os
+          import json
+          import urllib.request
+
+          username = "dreaminh07"
+          token = os.environ["GH_TOKEN"]
+
+          query = """
+          query($login: String!, $cursor: String) {
+            user(login: $login) {
+              repositoriesContributedTo(
+                first: 100
+                after: $cursor
+                includeUserRepositories: true
+                contributionTypes: [COMMIT, PULL_REQUEST, REPOSITORY]
+              ) {
+                pageInfo {
+                  hasNextPage
+                  endCursor
+                }
+                nodes {
+                  name
+                  description
+                  url
+                  homepageUrl
+                  isPrivate
+                  isFork
+                  updatedAt
+                  owner {
+                    login
+                  }
+                  primaryLanguage {
+                    name
+                  }
+                }
+              }
+            }
+          }
+          """
+
+          projects = []
+          cursor = None
+
+          while True:
+              payload = json.dumps({
+                  "query": query,
+                  "variables": {
+                      "login": username,
+                      "cursor": cursor
+                  }
+              }).encode()
+
+              request = urllib.request.Request(
+                  "https://api.github.com/graphql",
+                  data=payload,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/json",
+                      "User-Agent": "Portfolio-Automation"
+                  }
+              )
+
+              with urllib.request.urlopen(request) as response:
+                  result = json.load(response)
+
+              if result.get("errors"):
+                  raise RuntimeError(result["errors"])
+
+              data = result["data"]["user"]["repositoriesContributedTo"]
+
+              for repo in data["nodes"]:
+                  if repo["isPrivate"]:
+                      continue
+
+                  owner = repo["owner"]["login"]
+
+                  if owner == username and repo["name"] == "portfolio":
+                      continue
+
+                  language = repo["primaryLanguage"]
+
+                  projects.append({
+                      "name": repo["name"],
+                      "description": repo["description"],
+                      "owner": owner,
+                      "html_url": repo["url"],
+                      "homepage": repo["homepageUrl"],
+                      "language": language["name"] if language else None,
+                      "updated_at": repo["updatedAt"],
+                      "type": "personal" if owner == username else "team"
+                  })
+
+              if not data["pageInfo"]["hasNextPage"]:
+                  break
+
+              cursor = data["pageInfo"]["endCursor"]
+
+          projects.sort(
+              key=lambda x: x["updated_at"],
+              reverse=True
+          )
+
+          with open("projects.json", "w", encoding="utf-8") as file:
+              json.dump(
+                  projects,
+                  file,
+                  ensure_ascii=False,
+                  indent=2
+              )
+
+          print(f"Collected {len(projects)} projects.")
+          PY
+
+      - name: Commit updated projects
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add projects.json
+
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update portfolio projects"
+            git push
+          fi
