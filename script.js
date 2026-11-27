@@ -1,10 +1,24 @@
 
 const USERNAME = 'dreaminh07';
-
 const $ = id => document.getElementById(id);
 
 let repos = [];
 let version = 0;
+
+let config = {
+    hidden: [],
+    names: {},
+    order: [],
+    previews: {}
+};
+
+function keyOf(r) {
+    return `${r.owner}/${r.name}`;
+}
+
+function displayName(r) {
+    return config.names[keyOf(r)] || r.name;
+}
 
 function element(tag, text, cls) {
     const e = document.createElement(tag);
@@ -40,8 +54,20 @@ function link(text, url) {
 
 function type(r) {
     return r.owner.toLowerCase() === USERNAME.toLowerCase()
-        ? 'PERSONAL REPOSITORY'
+        ? 'PERSONAL PROJECT'
         : 'TEAM / EXTERNAL PROJECT';
+}
+
+function sortProjects(a, b) {
+    const ai = config.order.indexOf(keyOf(a));
+    const bi = config.order.indexOf(keyOf(b));
+
+    if (ai !== -1 && bi !== -1) return ai - bi;
+    if (ai !== -1) return -1;
+    if (bi !== -1) return 1;
+
+    return (b.updated_at || '')
+        .localeCompare(a.updated_at || '');
 }
 
 function render() {
@@ -49,11 +75,12 @@ function render() {
     const lang = $('language').value;
 
     const filtered = repos.filter(r =>
+        !config.hidden.includes(keyOf(r)) &&
         (!lang || r.language === lang) &&
-        `${r.name} ${r.description || ''} ${r.owner}`
+        `${displayName(r)} ${r.name} ${r.description || ''} ${r.owner}`
             .toLowerCase()
             .includes(q)
-    );
+    ).sort(sortProjects);
 
     $('projects').replaceChildren();
 
@@ -67,11 +94,11 @@ function render() {
         const a = element('a', null, 'project');
 
         a.href = '#project/' +
-            encodeURIComponent(`${r.owner}/${r.name}`);
+            encodeURIComponent(keyOf(r));
 
         const tag = element('span', type(r), 'tag');
 
-        const title = element('h3', r.name);
+        const title = element('h3', displayName(r));
 
         const description = element(
             'p',
@@ -79,7 +106,6 @@ function render() {
         );
 
         const language = r.language || '언어 미지정';
-
         const date = (r.updated_at || '').slice(0, 10);
 
         const meta = element(
@@ -176,9 +202,7 @@ async function route() {
     $('listing').hidden = detail;
     $('detail').hidden = !detail;
 
-    if (!detail) {
-        return;
-    }
+    if (!detail) return;
 
     let key;
 
@@ -189,18 +213,19 @@ async function route() {
     }
 
     const r = repos.find(
-        x => `${x.owner}/${x.name}` === key
+        x => keyOf(x) === key &&
+            !config.hidden.includes(keyOf(x))
     );
 
     $('links').replaceChildren();
     $('preview').replaceChildren();
     $('readme').replaceChildren();
 
-    $('projectTitle').textContent =
-        r?.name || '프로젝트를 찾을 수 없습니다.';
+    $('projectTitle').textContent = r
+        ? displayName(r)
+        : '프로젝트를 찾을 수 없습니다.';
 
-    $('description').textContent =
-        r?.description || '';
+    $('description').textContent = r?.description || '';
 
     $('meta').textContent = r
         ? `${type(r)} · ${r.language || '언어 미지정'}`
@@ -220,8 +245,11 @@ async function route() {
         link('GitHub ↗', github)
     );
 
-    const home = r.homepage
-        ? safeURL(r.homepage)
+    const previewURL =
+        config.previews[keyOf(r)] || r.homepage;
+
+    const home = previewURL
+        ? safeURL(previewURL)
         : null;
 
     if (home) {
@@ -340,11 +368,38 @@ async function route() {
     }
 }
 
+async function loadConfig() {
+    const response = await fetch(
+        './portfolio-config.json',
+        { cache: 'no-store' }
+    );
+
+    if (!response.ok) {
+        throw new Error('포트폴리오 설정 파일을 불러올 수 없습니다.');
+    }
+
+    const data = await response.json();
+
+    config = {
+        hidden: Array.isArray(data.hidden)
+            ? data.hidden : [],
+
+        names: data.names || {},
+
+        order: Array.isArray(data.order)
+            ? data.order : [],
+
+        previews: data.previews || {}
+    };
+}
+
 async function init() {
     $('status').textContent =
         '프로젝트 불러오는 중…';
 
     try {
+        await loadConfig();
+
         const response = await fetch('./projects.json', {
             cache: 'no-store'
         });
@@ -366,13 +421,13 @@ async function init() {
             typeof r.name === 'string'
         );
 
-        repos.sort((a, b) =>
-            (b.updated_at || '')
-                .localeCompare(a.updated_at || '')
-        );
+        repos.sort(sortProjects);
 
         const languages = [...new Set(
-            repos.map(r => r.language).filter(Boolean)
+            repos
+                .filter(r => !config.hidden.includes(keyOf(r)))
+                .map(r => r.language)
+                .filter(Boolean)
         )].sort();
 
         for (const lang of languages) {

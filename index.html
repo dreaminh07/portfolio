@@ -1,2 +1,96 @@
-<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Developer Portfolio</title><link rel="stylesheet" href="style.css"><script defer src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script><script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script><script defer src="script.js"></script></head><body><header><a href="#" class="brand">DEV / PORTFOLIO</a><button id="theme">테마 변경</button></header><main><section class="hero"><p class="eyebrow">COMPUTER ENGINEERING · STUDENT DEVELOPER</p><h1>Learning by building.</h1><p>프로젝트를 통해 배우고 성장하는 개발 기록입니다.</p><a id="github" target="_blank" rel="noopener noreferrer">GitHub 프로필 ↗</a></section><section id="listing"><h2>Projects <span id="count"></span></h2><div class="filters"><input id="search" placeholder="프로젝트 검색" aria-label="프로젝트 검색"><select id="language" aria-label="언어 필터"><option value="">모든 언어</option></select></div><p id="status" role="status"></p><div id="projects"></div></section><section id="detail" hidden><a href="#">← 프로젝트 목록</a><h2 id="projectTitle"></h2><div id="links"></div><article id="readme"></article></section></main><footer>Built with GitHub API · Developer Portfolio</footer></body></html>
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Dahyeon's Portfolio</title>
+
+    <link rel="stylesheet" href="style.css?v=4">
+
+    <script defer src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+    <script defer src="script.js?v=4"></script>
+</head>
+
+<body>
+
+    <header>
+        <a class="brand" href="#">DAHYEON / PORTFOLIO</a>
+        <button id="theme">☾ 테마 변경</button>
+    </header>
+
+    <main>
+        <section id="listing">
+
+            <div class="hero">
+                <p class="eyebrow">
+                    COMPUTER ENGINEERING · STUDENT DEVELOPER
+                </p>
+
+                <h1>Dahyeon's Portfolio<span>.</span></h1>
+
+                <p class="subtitle">
+                    김다현의 개발 포트폴리오
+                </p>
+
+                <a class="button"
+                   href="https://github.com/dreaminh07"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    GitHub 프로필 ↗
+                </a>
+            </div>
+
+            <h2>Projects <small id="count"></small></h2>
+
+            <div class="filters">
+                <input id="search"
+                       placeholder="프로젝트 검색"
+                       aria-label="프로젝트 검색">
+
+                <select id="language" aria-label="언어 필터">
+                    <option value="">모든 언어</option>
+                </select>
+            </div>
+
+            <p id="status" role="status"></p>
+
+            <div id="projects"></div>
+
+        </section>
+
+        <section id="detail" hidden>
+
+            <a href="#" class="back">
+                ← All Projects
+            </a>
+
+            <div class="detail-heading">
+                <p class="eyebrow" id="meta"></p>
+                <h1 id="projectTitle"></h1>
+                <p id="description"></p>
+                <div id="links"></div>
+            </div>
+
+            <div class="detail-grid">
+
+                <div id="readme" aria-live="polite"></div>
+
+                <aside>
+                    <h2>Live Preview</h2>
+                    <div class="card" id="preview"></div>
+                </aside>
+
+            </div>
+
+        </section>
+    </main>
+
+    <footer>
+        Designed by Dahyeon · Powered by GitHub
+    </footer>
+
+</body>
+</html>
