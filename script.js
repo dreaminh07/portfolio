@@ -1,5 +1,5 @@
 // 본인의 GitHub 아이디로 변경하세요.
-const USERNAME = 'YOUR_GITHUB_USERNAME';
+const USERNAME = 'dreamingh07';
 const TOPIC = 'portfolio';
 const $ = id => document.getElementById(id);
 const api = 'https://api.github.com';
